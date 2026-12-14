@@ -150,7 +150,7 @@ class TestSharedThroughUniversal(NoNetwork):
         self.assertEqual(res["verdict"], "BLOCK")
         self.assertIn("URL_REQUEST_LOGGER", {f["code"] for f in res["findings"]})
         self.assertIn("request inspector", res["share_card"])
-        self.assertEqual(res["version"], "1.7.0")
+        self.assertEqual(res["version"], "1.7.1")
 
     def test_universal_tunnel_warn(self):
         self.assertEqual(universal.universal_scan("https://abc.ngrok-free.app/")["verdict"], "WARN")

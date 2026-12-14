@@ -398,7 +398,7 @@ class TestCli(OfflineCase):
         for name in ("execution", "oracle", "check-7702", "check-permit", "scan-url", "scan-repo", "paper",
                      "backtest", "demo", "token-risk", "scan-calldata", "serve", "check"):
             self.assertIn(name, sub.choices)
-        self.assertEqual(guard.VERSION, "1.7.0")
+        self.assertEqual(guard.VERSION, "1.7.1")
 
 
 class TestModuleIsolation(unittest.TestCase):

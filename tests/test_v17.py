@@ -1,4 +1,4 @@
-"""Offline tests for PTESG v1.7.0 (labs, canonical, trade gate, intent, storyboard, cards, watchlist, signals, redteam, web UI)."""
+"""Offline tests for PTESG v1.7.1 (labs, canonical, trade gate, intent, storyboard, cards, watchlist, signals, redteam, web UI)."""
 import contextlib
 import hashlib
 import http.client
@@ -521,7 +521,7 @@ class TestWebUiV17(unittest.TestCase):
             self.assertIn('data-tab="%s"' % tab, html)
         for api in ("/api/scan-message", "/api/scan-prompt", "/api/agent-gate", "/api/check-identity", "/api/check-token-identity"):
             self.assertIn(api, html)
-        self.assertIn("v1.7.0", html)
+        self.assertIn("v1.7.1", html)
         for sink in ("innerHTML", "eval(", "document.write"):
             self.assertNotIn(sink, html)
 
@@ -559,12 +559,12 @@ class TestWebUiV17(unittest.TestCase):
 
 class TestVersion(unittest.TestCase):
     def test_version_bumped_everywhere(self):
-        self.assertEqual(guard.VERSION, "1.7.0")
-        self.assertEqual(universal.VERSION, "1.7.0")
-        self.assertEqual(scanner_web.VERSION, "1.7.0")
-        self.assertEqual(scanner_web.HEALTH["version"], "1.7.0")
+        self.assertEqual(guard.VERSION, "1.7.1")
+        self.assertEqual(universal.VERSION, "1.7.1")
+        self.assertEqual(scanner_web.VERSION, "1.7.1")
+        self.assertEqual(scanner_web.HEALTH["version"], "1.7.1")
         for mod in (labs, canonical, intent, storyboard, cards, watchlist, signals, redteam, tradegate):
-            self.assertEqual(mod.VERSION, "1.7.0")
+            self.assertEqual(mod.VERSION, "1.7.1")
 
 
 if __name__ == "__main__":

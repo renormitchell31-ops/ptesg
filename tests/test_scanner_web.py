@@ -183,14 +183,14 @@ class TestUiAndHealth(ServerCase):
         self.assertIn("Copy Risk Card", html)
         self.assertIn("Copied!", html)
         self.assertIn("navigator.clipboard", html)
-        self.assertIn("v1.7.0", html)
+        self.assertIn("v1.7.1", html)
         for chain in ("ethereum", "base", "arbitrum", "optimism", "polygon", "bsc", "avalanche", "solana"):
             self.assertIn("<option>%s</option>" % chain, html)
 
     def test_health(self):
         st, h, b = self.req("GET", "/api/health")
         self.assertEqual(st, 200)
-        self.assertEqual(json.loads(b), {"status": "ok", "version": "1.7.0", "mode": "read-only-non-custodial"})
+        self.assertEqual(json.loads(b), {"status": "ok", "version": "1.7.1", "mode": "read-only-non-custodial"})
         self.assert_security_headers(h)
         self.assertTrue(h["Content-Type"].startswith("application/json"))
 

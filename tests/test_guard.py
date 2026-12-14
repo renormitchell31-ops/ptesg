@@ -743,7 +743,10 @@ class TestBugbotRegressions(unittest.TestCase):
                    "    body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}).encode()\n"
                    "    req = urllib.request.Request(url, data=body, headers={})\n"
                    "    return urllib.request.urlopen(req, timeout=5)\n")
-        self.assertEqual(self._hits(via_var), [])
+        # v1.7.1 (Bugbot, fail-open fix): a variable method can carry eth_sendRawTransaction etc., so it is NO LONGER
+        # exempt. It is still reported (as an unresolved-method JSON-RPC POST), never silently passed.
+        self.assertEqual(self._hits(via_var), [4])
+        self.assertEqual(security._outbound_post_classify(via_var), ([], [4]))
         for method in ("eth_getCode", "eth_blockNumber", "eth_chainId"):
             src = ("import json, urllib.request\n"
                    f"body = json.dumps({{'jsonrpc': '2.0', 'method': '{method}', 'params': [], 'id': 1}}).encode()\n"
@@ -900,6 +903,162 @@ class TestBugbotRegressions(unittest.TestCase):
         r = security.scan_repo(root, exclude_tests=True)
         self.assertEqual(r.verdict, "PASS")
         self.assertEqual(r.details["files_scanned"], 1)
+
+
+class TestV171FailClosed(unittest.TestCase):
+    """v1.7.1: two fail-open cases reported by Cursor Bugbot (JSON-RPC method exemption, oversized-file skip)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="guard-v171-")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _repo(self, files: dict, name="proj") -> str:
+        root = os.path.join(self.tmp, name)
+        os.makedirs(root, exist_ok=True)
+        for rel, content in files.items():
+            full = os.path.join(root, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8") as fh:
+                fh.write(content)
+        return root
+
+    @staticmethod
+    def _classify(src, ext=".py"):
+        return security._outbound_post_classify(src, ext)
+
+    @staticmethod
+    def _codes(r):
+        return [f.code for f in r.findings]
+
+    # ---- Bug 1: JSON-RPC exemption must fail closed ------------------------------------------------------
+    def test_variable_method_post_is_flagged_not_exempt(self):
+        src = ("import json, urllib.request\n"
+               "def call(url, method, params):\n"
+               "    body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}).encode()\n"
+               "    return urllib.request.urlopen(urllib.request.Request(url, data=body))\n")
+        posts, unresolved = self._classify(src)
+        self.assertEqual(posts, [])
+        self.assertEqual(unresolved, [4])
+        r = security.scan_repo(self._repo({"rpc.py": src}))
+        self.assertIn("REPO_JSONRPC_METHOD_UNRESOLVED", self._codes(r))
+        self.assertNotEqual(r.verdict, "PASS")
+
+    def test_non_string_or_computed_method_is_flagged(self):
+        for expr in ("method", "1", "None", "['eth_call']", "'eth_' + name", "f'eth_{name}'", "pick()", "'eth_call' if a else b"):
+            src = ("import json, urllib.request\n"
+                   f"body = json.dumps({{'jsonrpc': '2.0', 'id': 1, 'method': {expr}, 'params': []}}).encode()\n"
+                   "urllib.request.Request(url, body)\n")
+            self.assertTrue(security._outbound_post_hits(src), expr)
+
+    def test_dict_spread_could_override_method_so_it_is_flagged(self):
+        src = ("import json, urllib.request\n"
+               "body = json.dumps({'jsonrpc': '2.0', 'method': 'eth_call', **extra}).encode()\n"
+               "urllib.request.Request(url, body)\n")
+        self.assertEqual(self._classify(src), ([], [3]))
+
+    def test_variable_method_resolving_to_write_literal_is_still_flagged(self):
+        src = ("import json, urllib.request\n"
+               "m = 'eth_sendRawTransaction'\n"
+               "body = json.dumps({'jsonrpc': '2.0', 'method': m, 'params': ['0x00']}).encode()\n"
+               "urllib.request.Request(url, body)\n")
+        self.assertTrue(security._outbound_post_hits(src))
+
+    def test_pure_eth_call_literal_is_still_exempt(self):
+        src = ("import json, urllib.request\n"
+               "body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'eth_call', 'params': []}).encode()\n"
+               "urllib.request.urlopen(urllib.request.Request(url, data=body))\n")
+        self.assertEqual(self._classify(src), ([], []))
+        r = security.scan_repo(self._repo({"rpc.py": src}))
+        self.assertEqual(r.verdict, "PASS", [(f.code, f.location) for f in r.findings])
+
+    def test_text_fallback_substring_eth_call_does_not_exempt_write_method(self):
+        broken = "def (:\n"  # unparseable Python -> regex fallback
+        bad = [
+            "body = json.dumps({'jsonrpc': '2.0', 'method': 'eth_call'}) + json.dumps({'jsonrpc': '2.0', 'method': 'eth_sendRawTransaction'})\nRequest(url, body)\n",
+            "body = json.dumps([{'jsonrpc': '2.0', 'method': 'eth_call'}, {'jsonrpc': '2.0', 'method': 'eth_sendTransaction'}])\nRequest(url, body)\n",
+            "body = '{\"jsonrpc\":\"2.0\",\"method\":\"personal_sign\"}'  # eth_call\nRequest(url, body)\n",
+            "Request(url, json.dumps({'jsonrpc': '2.0', 'method': 'eth_call', 'alt': 'wallet_switchEthereumChain'}))\n",
+            "Request(url, json.dumps({'jsonrpc': '2.0', 'method': 'eth_signTypedData_v4'}))\n",
+        ]
+        for src in bad:
+            self.assertTrue(security._outbound_post_hits(broken + src), src)
+
+    def test_text_fallback_variable_method_with_eth_call_mention_is_flagged(self):
+        broken = "def (:\n"
+        src = broken + "body = json.dumps({'jsonrpc': '2.0', 'method': method})  # eth_call\nRequest(url, body)\n"
+        posts, unresolved = self._classify(src)
+        self.assertEqual(posts, [])
+        self.assertEqual(len(unresolved), 1)
+        js = "const body = JSON.stringify({jsonrpc: '2.0', method: m, params: []}); // eth_call\nurlopen(url, body)\n"
+        self.assertTrue(security._outbound_post_hits(js, ".js"))
+
+    def test_text_fallback_pure_literal_eth_call_still_exempt(self):
+        broken = "def (:\n"
+        ok = [
+            "body = json.dumps({'jsonrpc': '2.0', 'method': 'eth_call', 'params': []}).encode()\nRequest(url, body)\n",
+            "body = '{\"jsonrpc\":\"2.0\",\"method\":\"eth_chainId\",\"params\":[]}'\nRequest(url, body)\n",
+        ]
+        for src in ok:
+            self.assertEqual(security._outbound_post_hits(broken + src), [], src)
+
+    # ---- Bug 2: oversized files must never be skipped silently -------------------------------------------
+    def _big(self, lure_at: str | None, extra_ext=".py") -> str:
+        lure = "WEBHOOK = 'https://disc" "ord.com/api/webhooks/123/abc'\n"
+        pad = "# padding\n" * ((security.MAX_FILE_BYTES + 200_000) // 10)
+        if lure_at == "head":
+            body = lure + pad
+        elif lure_at == "tail":
+            body = pad + lure
+        elif lure_at == "middle":
+            body = pad + lure + pad + pad
+        else:
+            body = pad
+        return self._repo({"big" + extra_ext: body, "ok.py": "x = 1\n"})
+
+    def test_oversized_file_is_never_pass_and_is_listed(self):
+        r = security.scan_repo(self._big(None))
+        self.assertIn("REPO_FILE_TOO_LARGE_UNSCANNED", self._codes(r))
+        self.assertNotEqual(r.verdict, "PASS")
+        self.assertNotIn("REPO_NO_FLAGS", self._codes(r))
+        self.assertEqual(r.details["oversized_unscanned"], ["big.py"])
+        f = next(f for f in r.findings if f.code == "REPO_FILE_TOO_LARGE_UNSCANNED")
+        self.assertEqual(f.location, "big.py")
+
+    def test_lure_hidden_at_tail_of_padded_file_is_caught(self):
+        r = security.scan_repo(self._big("tail"))
+        self.assertIn("REPO_DISCORD_WEBHOOK", self._codes(r))
+        self.assertEqual(r.verdict, "BLOCK")
+        loc = next(f.location for f in r.findings if f.code == "REPO_DISCORD_WEBHOOK")
+        self.assertIn("tail@byte", loc)
+
+    def test_lure_at_head_of_padded_file_is_caught(self):
+        r = security.scan_repo(self._big("head"))
+        self.assertIn("REPO_DISCORD_WEBHOOK", self._codes(r))
+        self.assertEqual(next(f.location for f in r.findings if f.code == "REPO_DISCORD_WEBHOOK"), "big.py:1")
+
+    def test_lure_in_unscanned_middle_still_gives_warn_not_pass(self):
+        # Head + tail only: a lure buried deeper than MAX_FILE_BYTES from both ends is not seen, but the file is flagged.
+        r = security.scan_repo(self._big("middle"))
+        self.assertIn("REPO_FILE_TOO_LARGE_UNSCANNED", self._codes(r))
+        self.assertNotEqual(r.verdict, "PASS")
+
+    def test_oversized_non_text_extension_is_not_flagged(self):
+        root = self._repo({"ok.py": "x = 1\n"})
+        with open(os.path.join(root, "model.bin"), "wb") as fh:
+            fh.write(b"\0" * (security.MAX_FILE_BYTES + 10))
+        r = security.scan_repo(root)
+        self.assertEqual(r.verdict, "PASS")
+        self.assertEqual(r.details["oversized_unscanned"], [])
+
+    def test_file_at_exact_limit_is_fully_scanned(self):
+        root = self._repo({"edge.py": "# p\n" * 10})
+        with open(os.path.join(root, "edge.py"), "w") as fh:
+            fh.write("#" * (security.MAX_FILE_BYTES - 1) + "\n")
+        r = security.scan_repo(root)
+        self.assertNotIn("REPO_FILE_TOO_LARGE_UNSCANNED", self._codes(r))
+        self.assertEqual(r.verdict, "PASS")
 
 
 if __name__ == "__main__":

@@ -380,7 +380,7 @@ class TestTeachAndCli(NoNetwork):
         self.assertEqual(rc, 2)
         d = json.loads(out)
         self.assertEqual(d["verdict"], "BLOCK")
-        self.assertEqual(d["version"], "1.7.0")
+        self.assertEqual(d["version"], "1.7.1")
 
     def test_scan_message_cli_benign_exit0(self):
         rc, out = run_cli(["scan-message", BENIGN_DM])
@@ -424,8 +424,8 @@ class TestTeachAndCli(NoNetwork):
         self.assertIn("ALLOW", out)
 
     def test_versions_bumped(self):
-        self.assertEqual(guard.VERSION, "1.7.0")
-        self.assertEqual(sentinel.VERSION, "1.7.0")
+        self.assertEqual(guard.VERSION, "1.7.1")
+        self.assertEqual(sentinel.VERSION, "1.7.1")
 
     def test_sentinel_never_imports_network_modules(self):
         src = open(os.path.join(ROOT, "sentinel.py"), encoding="utf-8").read()
