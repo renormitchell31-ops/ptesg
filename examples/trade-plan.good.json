@@ -1,0 +1,40 @@
+{
+  "chain_id": 42161,
+  "router": "0xE592427A0AEce92De3Edee1F18E0157C05861564",
+  "amount_usd": 10,
+  "equity_usd": 100,
+  "token_in": {
+    "symbol": "USDC",
+    "address": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831"
+  },
+  "token_out": {
+    "symbol": "WETH",
+    "address": "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"
+  },
+  "quote": {
+    "expected_out": 3000000000000000,
+    "min_out": 2994000000000000
+  },
+  "approval": {
+    "spender": "0xE592427A0AEce92De3Edee1F18E0157C05861564",
+    "amount": "10000000",
+    "exact_amount_needed": "10000000",
+    "revoke_after": true
+  },
+  "stop_loss_pct": 15,
+  "gas_usd": 0.05,
+  "liquidity_usd": 5000000,
+  "sell_test_ok": true,
+  "token_flags": {
+    "hidden_mint": false,
+    "upgradeable_proxy": false,
+    "blacklist_or_pause": false,
+    "fee_switch": false,
+    "transfer_tax_pct": 0
+  },
+  "sequencer": {
+    "answer": 0,
+    "started_at": 1700000000,
+    "now": 1700100000
+  }
+}

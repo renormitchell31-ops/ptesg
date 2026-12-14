@@ -1,0 +1,27 @@
+{
+  "chain_id": 1,
+  "router": "0xbad0000000000000000000000000000000000bad",
+  "amount_usd": 60,
+  "equity_usd": 100,
+  "token_in": {
+    "symbol": "USDC",
+    "address": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831"
+  },
+  "token_out": {
+    "symbol": "USDC",
+    "address": "0xbad0000000000000000000000000000000000bad"
+  },
+  "quote": {
+    "expected_out": 1000,
+    "min_out": 0
+  },
+  "approval": {
+    "spender": "0xbad0000000000000000000000000000000000bad",
+    "amount": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+    "exact_amount_needed": "60000000"
+  },
+  "stop_loss_pct": 50,
+  "gas_usd": 20,
+  "liquidity_usd": 2000,
+  "sell_test_ok": false
+}

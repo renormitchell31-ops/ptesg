@@ -1,0 +1,14 @@
+{
+  "manifest_version": "0.1",
+  "site": "app.example-dex.org",
+  "requests_signatures": true,
+  "eip2612_spenders": [
+    "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+  ],
+  "permit2_spenders": [
+    "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"
+  ],
+  "max_deadline_seconds": 1800,
+  "max_amount": "1000000000",
+  "note": "ILLUSTRATIVE example for a site that signs Permit2 requests to the official router only."
+}

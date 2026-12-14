@@ -1,0 +1,18 @@
+{
+  "domain": {
+    "name": "Permit2",
+    "chainId": 42161,
+    "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+  },
+  "primaryType": "PermitSingle",
+  "message": {
+    "details": {
+      "token": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+      "amount": "1000000",
+      "expiration": 1797000900,
+      "nonce": 0
+    },
+    "spender": "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45",
+    "sigDeadline": 1797000900
+  }
+}
