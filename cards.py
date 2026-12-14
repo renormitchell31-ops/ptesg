@@ -1,4 +1,4 @@
-"""PTESG v1.7.0 signed Risk Cards (HMAC-SHA256) so an edited screenshot or forged card can be told apart (red-team gap A2).
+"""PTESG v1.7.1 signed Risk Cards (HMAC-SHA256) so an edited screenshot or forged card can be told apart (red-team gap A2).
 
 A card signature binds: PTESG version, sha256 of the scanned input, verdict, risk score, finding codes and issue time.
 Limits, stated plainly:
@@ -16,7 +16,7 @@ import os
 import re
 import time
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 ENV_KEY = "PTESG_CARD_KEY"
 _HEX = re.compile(r"^[0-9a-fA-F]{32,}$")
 

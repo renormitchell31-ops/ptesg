@@ -1,4 +1,4 @@
-"""PTESG v1.7.0 red-team regression harness (offline). Implements the A6 harness from the internal Phase 2 hostile-options review.
+"""PTESG v1.7.1 red-team regression harness (offline). Implements the A6 harness from the internal Phase 2 hostile-options review.
 
 Runs a fixed set of hostile inputs through the universal scanner with every network entry point patched to fail, and checks:
   * the verdict is at least the expected one (a scam must not PASS),
@@ -13,7 +13,7 @@ import urllib.request
 
 import universal
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 _RANK = {"PASS": 0, "WARN": 1, "BLOCK": 2}
 _BAD_CARD_TOKENS = ("@everyone", "@here", "\u202e", "\u200b", "\u2066")
 

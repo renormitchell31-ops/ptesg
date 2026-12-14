@@ -1,4 +1,4 @@
-# Pre-Trade Execution & Security Guard (PTESG) v1.7.0
+# Pre-Trade Execution & Security Guard (PTESG) v1.7.1
 
 PTESG is a **stdlib-only Python 3.10+ command-line toolkit** for checking links, messages, AI-agent prompts, identities,
 token addresses, calldata, Permit / Permit2 signatures and trade plans **before** you act on them. It is defensive and
@@ -229,7 +229,7 @@ Apache License 2.0. Copyright 2026 PTESG contributors.
 
 ---
 
-# Pre-Trade Execution & Security Guard (PTESG v1.7.0)
+# Pre-Trade Execution & Security Guard (PTESG v1.7.1)
 
 Strictly **read-only / educational / defensive** (v1.2 adds a 100% simulated paper-trading layer, v1.3 an offline-capable strategy backtester, v1.4 a public read-only token/pool risk scanner + local web UI, and v1.5 a universal one-paste scanner with a shareable Risk Card; see below). Uses public Kraken market data and public Ethereum RPC reads,
 plus static inspection of JSON payloads, URLs, and local folders. No wallets, private keys, signing, order placement,
@@ -354,6 +354,14 @@ python3 guard.py selectors; python3 guard.py redteam
 Web UI (python3 guard.py serve): new tabs Message Scan, Agent Prompt Scan, Agent Link Gate, Identity Check, Token Identity.
 
 ### Changelog
+- **1.7.1** (2026-12-14): **Fixed: two fail-open cases reported by Cursor Bugbot.**
+  (1) JSON-RPC exemption now fails closed: a POST body is exempt from `REPO_OUTBOUND_POST` only if its `method` is a string literal
+  on the read-only allowlist. A variable / computed / non-string method (or a `**spread` that could override it) is reported as the new
+  `REPO_JSONRPC_METHOD_UNRESOLVED` (WARN); in the text fallback one write method (`eth_sendRawTransaction`, `personal_sign`, `wallet_*`, ...)
+  anywhere in the argument removes the exemption, and a mere `eth_call` substring never exempts anything.
+  (2) `scan-repo` no longer skips files over 2 MB silently: they raise `REPO_FILE_TOO_LARGE_UNSCANNED` (WARN, so never PASS), are listed in
+  `details.oversized_unscanned`, and their first and last 2 MB are still scanned for lure indicators. `oracle.py` now sends only literal read-only
+  methods. Tests 485 -> 499, all passing.
 - **1.7.0** (2026-12-13): the catch-up above. New modules labs, canonical, tradegate, intent, storyboard, cards, watchlist, signals, redteam;
   extended calldata decoder; Risk Card sanitiser; URL_ENCODED_CONTROL; web UI + 5 API routes (multi-line text allowed only for text/context fields);
   version bumped everywhere. Tests 430 -> 485, all passing.
@@ -547,7 +555,8 @@ Because `guard.py scan-url`, `guard.py check`, `POST /api/scan-url` and `POST /a
 - Security: `chain_id == 0`, non-allowlisted delegate/spender, unlimited allowance, missing EIP-712 domain `chainId`/`verifyingContract`, punycode hosts, brand impersonation, webhook exfil, bundled `luajit.exe`, and env-read + outbound-send combos -> BLOCK. Delegate allowlist is empty by default (every non-revoke delegate is flagged); spender allowlist contains canonical Permit2 only.
 
 ## v1.1 repo-scanner tightening
-- `REPO_OUTBOUND_POST` only fires on real POST/upload patterns: POST helpers in requests/httpx/axios, an explicit POST method in fetch or Invoke-WebRequest, curl with a POST verb or a data/form/upload body, and urllib `Request`/`urlopen` calls that carry a request body. Plain GETs (body-less urllib `Request`/`urlopen`, `requests.get`, curl without a body) and read-only JSON-RPC POSTs (body mentions `jsonrpc`) are not flagged.
+- `REPO_OUTBOUND_POST` only fires on real POST/upload patterns: POST helpers in requests/httpx/axios, an explicit POST method in fetch or Invoke-WebRequest, curl with a POST verb or a data/form/upload body, and urllib `Request`/`urlopen` calls that carry a request body. Plain GETs (body-less urllib `Request`/`urlopen`, `requests.get`, curl without a body) and JSON-RPC POSTs whose `method` is a string literal on the read-only allowlist (eth_call, eth_getCode, ...) are not flagged. Since v1.7.1 this fails closed: a JSON-RPC POST whose method is a variable or otherwise unresolved gets `REPO_JSONRPC_METHOD_UNRESOLVED` (WARN), and a body naming any write method is a normal `REPO_OUTBOUND_POST`.
+- `REPO_FILE_TOO_LARGE_UNSCANNED` (v1.7.1, WARN): a scannable text file larger than 2 MB (`MAX_FILE_BYTES`) is never skipped silently. Its first and last 2 MB are scanned, the file is listed under `details.oversized_unscanned`, and the verdict is at least WARN; the unscanned middle needs manual review.
 - `REPO_KEY_SCRAPE` is skipped for documentation files (`.md`, `.markdown`, `.rst`, `.txt`, `README`); code/config files are still checked.
 - `scan-repo --exclude-tests` skips **Python test files only**: `*.py` under `tests/`, `test/`, `__tests__/`, `spec/` directories, plus `test_*.py`, `*_test.py` and `conftest.py`. Non-Python files (`test_loader.js`, `test_dropper.cmd`, `tests/run.sh`, ...) are always scanned. Default is off (everything scanned).
 - Outbound-POST detection parses Python with `ast` (static only; nothing is executed): `Request(url, body)`, `urlopen(url, body)`, `data=`/write-method calls are uploads, while `urlopen(url, None)` / `Request(url, data=None)` are GETs. A read-only JSON-RPC body (e.g. `eth_call`) is exempt only when the payload itself is such a call with no secret/env data; nearby comments never exempt anything. Non-Python or unparseable files use a conservative text fallback.

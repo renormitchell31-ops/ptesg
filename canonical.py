@@ -1,4 +1,4 @@
-"""PTESG v1.7.0 canonical-token identity check (offline).
+"""PTESG v1.7.1 canonical-token identity check (offline).
 
 Closes red-team gap A1-8: a copycat token that reuses the symbol of a famous token. The built-in list is a SMALL STARTER
 SET of widely published addresses; always confirm against the issuer's own documentation. Extend or override it with
@@ -12,7 +12,7 @@ import re
 from execution import BLOCK, WARN
 from security import Finding, ScanReport, _verdict_from
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 _ADDR = re.compile(r"^0x[0-9a-fA-F]{40}$")
 
 CANONICAL_TOKENS: dict[str, dict[str, str]] = {

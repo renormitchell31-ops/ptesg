@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pre-Trade Execution & Security Guard (PTESG v1.7.0) — CLI entrypoint.
+"""Pre-Trade Execution & Security Guard (PTESG v1.7.1) — CLI entrypoint.
 
 Strictly read-only / educational / defensive: public market data + public RPC reads
 + static inspection of JSON / URLs / local files. No wallets, keys, signing, or real trading.
@@ -48,7 +48,7 @@ import universal  # noqa: E402
 import watchlist  # noqa: E402
 
 ICON = {"PASS": "[PASS] ", "WARN": "[WARN] ", "BLOCK": "[BLOCK]"}
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 evaluate_pretrade = pretrade.evaluate_pretrade  # read-only execution (+ optional oracle) check
 
 

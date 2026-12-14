@@ -1,4 +1,4 @@
-"""PTESG v1.7.0 domain-age signal (WARN-only, offline).
+"""PTESG v1.7.1 domain-age signal (WARN-only, offline).
 
 Closes the 'fresh, clean-looking decoy domain' gap (A1-5): a static scan cannot know a domain is days old. PTESG will not look
 it up for you (it never contacts the scanned domain or a registry). Supply the registration date yourself, e.g. from a WHOIS/RDAP
@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from execution import WARN
 from security import Finding, ScanReport, _verdict_from
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 CRYPTO_WORDS = ("airdrop", "claim", "swap", "dex", "wallet", "mint", "token", "stake", "bridge", "defi", "nft", "reward", "connect", "verify")
 
 

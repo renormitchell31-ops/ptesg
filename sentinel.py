@@ -28,7 +28,7 @@ from urllib.parse import parse_qsl, unquote
 import security
 from security import BLOCK, PASS, WARN, Finding
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 INFO = "INFO"
 MAX_TEXT_CHARS = 20_000
 _RANK = {PASS: 0, WARN: 1, BLOCK: 2}

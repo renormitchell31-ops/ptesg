@@ -646,15 +646,28 @@ def _tainted(node, chain: list, seen: set | None = None) -> bool:
     return False
 
 
-def _is_readonly_jsonrpc(expr, chain: list, depth: int = 0) -> bool:
-    """True only if the request body itself is a read-only JSON-RPC call carrying no secret-looking data."""
+RPC_READONLY, RPC_UNRESOLVED, RPC_WRITE = "readonly", "unresolved", "write"
+
+
+def _combine_rpc(statuses) -> str:
+    statuses = list(statuses)
+    if not statuses or RPC_WRITE in statuses:
+        return RPC_WRITE
+    return RPC_UNRESOLVED if RPC_UNRESOLVED in statuses else RPC_READONLY
+
+
+def _jsonrpc_status(expr, chain: list, depth: int = 0) -> str:
+    """Classify a request body. FAIL CLOSED (v1.7.1): only a JSON-RPC dict whose 'method' is a string LITERAL in the
+    read-only allowlist (and that carries no secret-looking data) is RPC_READONLY. A literal outside the allowlist,
+    secret-looking data, or anything that is not a plain JSON-RPC dict is RPC_WRITE. A method that cannot be resolved
+    statically (variable, call, f-string, non-string, **spread that could override it) is RPC_UNRESOLVED."""
     if depth > 6:
-        return False
+        return RPC_WRITE
     e = expr
     while True:
         if isinstance(e, ast.Name):
             vals = _lookup(e.id, chain)
-            return bool(vals) and all(_is_readonly_jsonrpc(v, chain, depth + 1) for v in vals)
+            return _combine_rpc(_jsonrpc_status(v, chain, depth + 1) for v in vals) if vals else RPC_WRITE
         if isinstance(e, ast.Call):
             f = e.func
             if isinstance(f, ast.Attribute) and f.attr == "encode":
@@ -663,30 +676,41 @@ def _is_readonly_jsonrpc(expr, chain: list, depth: int = 0) -> bool:
             if _callee_name(f) in ("dumps", "bytes", "bytearray") and e.args:
                 e = e.args[0]
                 continue
-            return False
+            return RPC_WRITE
         break
     if not isinstance(e, ast.Dict):
-        return False
+        return RPC_WRITE
     keys = {k.value: v for k, v in zip(e.keys, e.values) if isinstance(k, ast.Constant) and isinstance(k.value, str)}
     if "jsonrpc" not in keys or "method" not in keys:
-        return False
+        return RPC_WRITE
+    if _tainted(e, chain):
+        return RPC_WRITE
     m = keys["method"]
-    if isinstance(m, ast.Constant) and isinstance(m.value, str) and m.value.lower() not in _READONLY_RPC_METHODS:
-        return False
-    return not _tainted(e, chain)
+    spread = any(k is None for k in e.keys)  # {**extra} could override 'method' at runtime
+    if isinstance(m, ast.Constant) and isinstance(m.value, str):
+        if m.value.lower() not in _READONLY_RPC_METHODS:
+            return RPC_WRITE
+        return RPC_UNRESOLVED if spread else RPC_READONLY
+    return RPC_UNRESOLVED
 
 
-def _py_call_is_post(call: ast.Call, chain: list) -> bool:
+def _is_readonly_jsonrpc(expr, chain: list, depth: int = 0) -> bool:
+    """True only if the body is a read-only JSON-RPC call with a LITERAL allowlisted method and no secret-looking data."""
+    return _jsonrpc_status(expr, chain, depth) == RPC_READONLY
+
+
+def _py_call_post_kind(call: ast.Call, chain: list) -> str | None:
+    """None (not a POST), "post", or "unresolved" (JSON-RPC body whose method cannot be proven read-only)."""
     name = _callee_name(call.func)
     if name in ("post", "put", "patch") and isinstance(call.func, ast.Attribute):
-        return _root_name(call.func) in _HTTP_CLIENT_ROOTS
+        return "post" if _root_name(call.func) in _HTTP_CLIENT_ROOTS else None
     if name not in ("Request", "urlopen"):
-        return False
+        return None
     if name == "Request":
         for kw in call.keywords:
             if kw.arg == "method" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str) \
                     and kw.value.value.upper() in _POST_METHODS:
-                return True
+                return "post"
     unknown = any(isinstance(a, ast.Starred) for a in call.args[:2]) or any(kw.arg is None for kw in call.keywords)
     data = None
     if len(call.args) >= 2 and not isinstance(call.args[1], ast.Starred):
@@ -696,30 +720,48 @@ def _py_call_is_post(call: ast.Call, chain: list) -> bool:
             if kw.arg == "data":
                 data = kw.value
     if data is None:
-        return unknown
+        return "post" if unknown else None
     if _is_const_none(data):
-        return False
-    return not _is_readonly_jsonrpc(data, chain)
+        return None
+    status = _jsonrpc_status(data, chain)
+    if status == RPC_READONLY:
+        return None
+    return "unresolved" if status == RPC_UNRESOLVED else "post"
 
 
-def _py_post_lines(text: str) -> list[int] | None:
-    """Line numbers of urllib/requests-style POST calls via AST; None if the source cannot be parsed."""
+def _py_call_is_post(call: ast.Call, chain: list) -> bool:
+    return _py_call_post_kind(call, chain) is not None
+
+
+def _py_post_classify(text: str) -> tuple[list[int], list[int]] | None:
+    """(post_lines, unresolved_rpc_lines) via AST; None if the source cannot be parsed."""
     try:
         tree = ast.parse(text)
-        hits: list[int] = []
+        posts: list[int] = []
+        unresolved: list[int] = []
 
         def visit(node, chain):
             if isinstance(node, _SCOPE_NODES):
                 chain = [_collect_assigns(node)] + chain
-            if isinstance(node, ast.Call) and _py_call_is_post(node, chain):
-                hits.append(node.lineno)
+            if isinstance(node, ast.Call):
+                kind = _py_call_post_kind(node, chain)
+                if kind == "post":
+                    posts.append(node.lineno)
+                elif kind == "unresolved":
+                    unresolved.append(node.lineno)
             for c in ast.iter_child_nodes(node):
                 visit(c, chain)
 
         visit(tree, [_collect_assigns(tree)])
-        return hits
+        return posts, unresolved
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return None
+
+
+def _py_post_lines(text: str) -> list[int] | None:
+    """Line numbers of urllib/requests-style POST calls via AST; None if the source cannot be parsed."""
+    r = _py_post_classify(text)
+    return None if r is None else sorted(set(r[0]) | set(r[1]))
 
 
 _URLLIB_CALL_RE = re.compile(r"\b(Request|urlopen)\s*\(")
@@ -806,24 +848,61 @@ def _statement_text(text: str, start: int) -> str:
     return "".join(out)
 
 
+# Method-like tokens: any namespace_method identifier from the common JSON-RPC namespaces. A mere substring such as
+# "eth_call" must never exempt a body that ALSO names a write method (eth_sendRawTransaction, personal_sign, wallet_*...).
+_RPC_METHOD_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])(?:eth|net|web3|personal|wallet|debug|txpool|engine|miner|admin|trace|"
+                                  r"anvil|hardhat|evm|ots|zks|bor|erigon|parity|shh|clique|tenderly|bundler|flashbots)_"
+                                  r"[A-Za-z0-9_]+", re.I)
+_RPC_METHOD_KEY_RE = re.compile(r"""(?<![A-Za-z0-9_])["']?method["']?\s*[:=]\s*(?P<v>"[^"\n]*"|'[^'\n]*'|[^\s,)}\]]+)""", re.I)
+
+
+def _text_jsonrpc_status(expr: str) -> str:
+    """Text-fallback twin of _jsonrpc_status (fail closed). Read-only only if: it mentions jsonrpc, carries no secret-looking
+    text, has at least one 'method' key, every 'method' value is a string literal in the allowlist, and EVERY method-like
+    token anywhere in the argument is in the allowlist (so one write method poisons the whole argument)."""
+    cleaned = expr.replace("\\", "")  # un-escape \"method\":\"eth_call\" style JSON strings
+    if "jsonrpc" not in cleaned.lower() or _RPC_ENVISH_RE.search(re.sub(r"(?i)jsonrpc", "", cleaned)):
+        return RPC_WRITE
+    if {t.lower() for t in _RPC_METHOD_TOKEN_RE.findall(cleaned)} - _READONLY_RPC_METHODS:
+        return RPC_WRITE
+    keys = list(_RPC_METHOD_KEY_RE.finditer(cleaned))
+    if not keys:
+        return RPC_UNRESOLVED
+    status = RPC_READONLY
+    for m in keys:
+        v = m.group("v")
+        if v[:1] in ("'", '"'):
+            lit = v[1:-1].lower()
+            if lit in _READONLY_RPC_METHODS:
+                continue
+            if any(c in lit for c in "{%$"):
+                status = RPC_UNRESOLVED
+                continue
+            return RPC_WRITE
+        status = RPC_UNRESOLVED  # variable / expression, not a literal
+    return status
+
+
 def _text_is_readonly_jsonrpc(expr: str) -> bool:
-    low = expr.lower()
-    if "jsonrpc" not in low or _RPC_ENVISH_RE.search(re.sub(r"(?i)jsonrpc", "", expr)):
-        return False
-    return any(m in low for m in _READONLY_RPC_METHODS)
+    return _text_jsonrpc_status(expr) == RPC_READONLY
 
 
-def _fallback_body_is_readonly_rpc(data_arg: str, text: str) -> bool:
+def _fallback_body_rpc_status(data_arg: str, text: str) -> str:
     """Judge the body argument ITSELF (or what a bare variable is assigned from) - never nearby text."""
     if re.fullmatch(r"[A-Za-z_]\w*", data_arg):
         bodies = [_statement_text(text, m.end()) for m in
                   re.finditer(r"(?m)^[ \t]*" + re.escape(data_arg) + r"\s*(?::[^=\n]+)?=(?!=)", text)]
-        return bool(bodies) and all(_text_is_readonly_jsonrpc(b) for b in bodies)
-    return _text_is_readonly_jsonrpc(data_arg)
+        return _combine_rpc(_text_jsonrpc_status(b) for b in bodies)
+    return _text_jsonrpc_status(data_arg)
 
 
-def _fallback_urllib_hits(text: str, ext: str) -> list[int]:
-    hits = []
+def _fallback_body_is_readonly_rpc(data_arg: str, text: str) -> bool:
+    return _fallback_body_rpc_status(data_arg, text) == RPC_READONLY
+
+
+def _fallback_urllib_classify(text: str, ext: str) -> list[tuple[int, str]]:
+    """[(line, kind)] with kind "post" or "unresolved" (JSON-RPC body whose method is not a proven read-only literal)."""
+    hits: list[tuple[int, str]] = []
     for m in _URLLIB_CALL_RE.finditer(text):
         before = text[max(0, m.start() - 6):m.start()]
         if before.endswith("def ") or before.endswith("class "):
@@ -839,10 +918,10 @@ def _fallback_urllib_hits(text: str, ext: str) -> list[int]:
                 kwargs[km.group(1)] = a
         line = text.count("\n", 0, m.start()) + 1
         if m.group(1) == "Request" and any(_WRITE_METHOD_KW_RE.match(a) for a in args):
-            hits.append(line)
+            hits.append((line, "post"))
             continue
         if any(a.startswith("*") for a in args):
-            hits.append(line)
+            hits.append((line, "post"))
             continue
         data = positional[1] if len(positional) >= 2 else None
         if data is None and "data" in kwargs:
@@ -851,24 +930,39 @@ def _fallback_urllib_hits(text: str, ext: str) -> list[int]:
             continue
         if data.startswith("{") and ext != ".py":
             continue  # JS-style options object; a write method inside it is caught by the generic pattern
-        if _fallback_body_is_readonly_rpc(data, text):
+        status = _fallback_body_rpc_status(data, text)
+        if status == RPC_READONLY:
             continue
-        hits.append(line)
+        hits.append((line, "unresolved" if status == RPC_UNRESOLVED else "post"))
     return hits
 
 
-def _outbound_post_hits(text: str, ext: str = ".py", is_doc: bool = False) -> list[int]:
-    """Return line numbers of real outbound POST/upload indicators (plain GETs excluded)."""
+def _fallback_urllib_hits(text: str, ext: str) -> list[int]:
+    return [ln for ln, _ in _fallback_urllib_classify(text, ext)]
+
+
+def _outbound_post_classify(text: str, ext: str = ".py", is_doc: bool = False) -> tuple[list[int], list[int]]:
+    """(post_lines, unresolved_rpc_lines). A line is 'unresolved' only if it has no definite POST indicator."""
     pat = next(p for _, code, _, p in REPO_PATTERNS if code == "REPO_OUTBOUND_POST")
-    lines = {text.count("\n", 0, m.start()) + 1 for m in pat.finditer(text)}
+    posts = {text.count("\n", 0, m.start()) + 1 for m in pat.finditer(text)}
     if is_doc:
-        return sorted(lines)  # prose may quote urllib calls; only explicit upload commands count in docs
-    ast_lines = _py_post_lines(text) if ext == ".py" else None
-    if ast_lines is None:
-        lines.update(_fallback_urllib_hits(text, ext))
+        return sorted(posts), []  # prose may quote urllib calls; only explicit upload commands count in docs
+    unresolved: set[int] = set()
+    ast_res = _py_post_classify(text) if ext == ".py" else None
+    if ast_res is None:
+        for ln, kind in _fallback_urllib_classify(text, ext):
+            (posts if kind == "post" else unresolved).add(ln)
     else:
-        lines.update(ast_lines)
-    return sorted(lines)
+        posts.update(ast_res[0])
+        unresolved.update(ast_res[1])
+    return sorted(posts), sorted(unresolved - posts)
+
+
+def _outbound_post_hits(text: str, ext: str = ".py", is_doc: bool = False) -> list[int]:
+    """Return line numbers of outbound POST/upload indicators (plain GETs excluded). Includes JSON-RPC POSTs whose
+    method is not a proven read-only literal (fail closed); scan_repo reports those under their own finding code."""
+    posts, unresolved = _outbound_post_classify(text, ext, is_doc)
+    return sorted(set(posts) | set(unresolved))
 
 
 def _is_test_path(rel: str) -> bool:
@@ -896,6 +990,7 @@ def scan_repo(root: str, exclude_tests: bool = False) -> ScanReport:
     files_scanned = 0
     excluded_tests: list[str] = []
     env_files = []
+    oversized: list[str] = []
     file_hits: dict[str, set] = {}
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
@@ -918,39 +1013,63 @@ def scan_repo(root: str, exclude_tests: bool = False) -> ScanReport:
             if os.path.islink(full) or not os.path.isfile(full):
                 continue
             try:
-                if os.path.getsize(full) > MAX_FILE_BYTES:
-                    continue
+                size = os.path.getsize(full)
                 if ext not in TEXT_EXT and not low.startswith(".env") and low not in ("readme", "makefile"):
                     continue
-                with open(full, "rb") as fh:  # read-only
-                    data = fh.read()
+                chunks: list[tuple[bytes, int, str]] = []  # (bytes, byte offset, label)
+                with open(full, "rb") as fh:  # read-only; memory bounded to 2 * MAX_FILE_BYTES per file
+                    if size > MAX_FILE_BYTES:
+                        # Never skip silently (v1.7.1): padding a lure past the size cap must not yield PASS.
+                        head = fh.read(MAX_FILE_BYTES)
+                        fh.seek(size - MAX_FILE_BYTES)
+                        tail = fh.read(MAX_FILE_BYTES)
+                        oversized.append(rel)
+                        findings.append(Finding(
+                            WARN, "REPO_FILE_TOO_LARGE_UNSCANNED",
+                            f"file is {size} bytes (> {MAX_FILE_BYTES}); only the first and last {MAX_FILE_BYTES} bytes were scanned, "
+                            f"the middle {max(0, size - 2 * MAX_FILE_BYTES)} bytes were NOT. Review it manually", rel))
+                        chunks.append((head, 0, "head"))
+                        chunks.append((tail, size - MAX_FILE_BYTES, "tail"))
+                    else:
+                        chunks.append((fh.read(), 0, ""))
             except OSError:
                 continue
-            if not _is_probably_text(data):
-                continue
-            files_scanned += 1
-            text = data.decode("utf-8", errors="replace")
-            is_doc = ext in DOC_EXT or low == "readme"
-            for sev, code, msg, pat in REPO_PATTERNS:
-                if code == "REPO_KEY_SCRAPE" and is_doc:
-                    continue  # docs that merely mention wallet credentials are not credential scraping
-                if code == "REPO_OUTBOUND_POST":
-                    post_lines = _outbound_post_hits(text, ext, is_doc)
-                    if post_lines:
-                        line = post_lines[0]
-                        findings.append(Finding(sev, code, msg, f"{rel}:{line}"))
-                        file_hits.setdefault(rel, set()).add(code)
+            for data, offset, label in chunks:
+                if not _is_probably_text(data):
                     continue
-                m = pat.search(text)
-                if m:
-                    line = text.count("\n", 0, m.start()) + 1
-                    findings.append(Finding(sev, code, msg, f"{rel}:{line}"))
-                    file_hits.setdefault(rel, set()).add(code)
+                files_scanned += 1 if label in ("", "head") else 0
+                text = data.decode("utf-8", errors="replace")
+                is_doc = ext in DOC_EXT or low == "readme"
+
+                def where(line: int, _rel=rel, _off=offset, _label=label) -> str:
+                    return f"{_rel}:{line}" if _label != "tail" else f"{_rel}[tail@byte{_off}]:{line}"
+
+                for sev, code, msg, pat in REPO_PATTERNS:
+                    if code == "REPO_KEY_SCRAPE" and is_doc:
+                        continue  # docs that merely mention wallet credentials are not credential scraping
+                    if code == "REPO_OUTBOUND_POST":
+                        post_lines, unresolved_lines = _outbound_post_classify(text, ext, is_doc)
+                        if post_lines:
+                            findings.append(Finding(sev, code, msg, where(post_lines[0])))
+                            file_hits.setdefault(rel, set()).add(code)
+                        if unresolved_lines:
+                            findings.append(Finding(
+                                WARN, "REPO_JSONRPC_METHOD_UNRESOLVED",
+                                "JSON-RPC POST whose 'method' is not a string literal from the read-only allowlist "
+                                "(could be a state-changing call such as eth_sendRawTransaction); not treated as read-only",
+                                where(unresolved_lines[0])))
+                            file_hits.setdefault(rel, set()).add("REPO_JSONRPC_METHOD_UNRESOLVED")
+                        continue
+                    m = pat.search(text)
+                    if m:
+                        line = text.count("\n", 0, m.start()) + 1
+                        findings.append(Finding(sev, code, msg, where(line)))
+                        file_hits.setdefault(rel, set()).add(code)
 
     # Correlation: a file that reads secrets/env AND posts outbound or to a webhook = exfiltration pattern.
     for rel, codes in file_hits.items():
         reads = codes & {"REPO_ENV_READ", "REPO_KEY_SCRAPE"}
-        sends = codes & {"REPO_OUTBOUND_POST", "REPO_DISCORD_WEBHOOK", "REPO_TELEGRAM_EXFIL"}
+        sends = codes & {"REPO_OUTBOUND_POST", "REPO_JSONRPC_METHOD_UNRESOLVED", "REPO_DISCORD_WEBHOOK", "REPO_TELEGRAM_EXFIL"}
         if reads and sends:
             findings.append(Finding(BLOCK, "REPO_EXFIL_PATTERN",
                                     f"file reads secrets/env ({', '.join(sorted(reads))}) and sends data out ({', '.join(sorted(sends))})", rel))
@@ -962,7 +1081,7 @@ def scan_repo(root: str, exclude_tests: bool = False) -> ScanReport:
     if not findings:
         findings.append(Finding("INFO", "REPO_NO_FLAGS", "no static red flags found (not a guarantee of safety)"))
     details = {"root": root, "files_scanned": files_scanned, "exclude_tests": exclude_tests,
-               "excluded_tests": sorted(excluded_tests)}
+               "excluded_tests": sorted(excluded_tests), "oversized_unscanned": sorted(oversized)}
     return ScanReport("repo", _verdict_from(findings), findings, details)
 
 

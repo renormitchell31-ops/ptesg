@@ -1,4 +1,4 @@
-"""PTESG v1.7.0 trade gate: a DRY-RUN pre-trade rules check. It can never place, sign or send anything.
+"""PTESG v1.7.1 trade gate: a DRY-RUN pre-trade rules check. It can never place, sign or send anything.
 
 Encodes a small wallet's standing pre-trade operating rules (defaults tuned for a 100 USD Arbitrum wallet) as a deterministic,
 hard-veto checklist over a proposed trade plan (a JSON file). The only possible outcomes are:
@@ -15,7 +15,7 @@ import labs
 from execution import BLOCK, WARN
 from security import Finding, ScanReport, _verdict_from, normalize_address, parse_int
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 L2_CHAINS = {42161, 10, 8453}
 CHAIN_NAMES = {1: "ethereum", 42161: "arbitrum", 8453: "base", 10: "optimism"}
 

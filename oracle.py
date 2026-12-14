@@ -60,7 +60,15 @@ class OracleReport:
 
 
 def rpc_call(method: str, params: list, rpc: str = DEFAULT_RPC, timeout: float = 15.0):
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+    # Only these two READ-ONLY methods can ever be sent. Each branch builds its body with a literal method so the
+    # request is provably read-only (the oracle can never send a state-changing JSON-RPC call).
+    if method == "eth_call":
+        payload = {"jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": params}
+    elif method == "eth_getBlockByNumber":
+        payload = {"jsonrpc": "2.0", "id": 1, "method": "eth_getBlockByNumber", "params": params}
+    else:
+        raise ValueError(f"oracle only issues read-only RPC methods (eth_call, eth_getBlockByNumber), not {method!r}")
+    body = json.dumps(payload).encode()
     req = urllib.request.Request(rpc, data=body, headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode())

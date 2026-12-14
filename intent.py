@@ -1,4 +1,4 @@
-"""PTESG v1.7.0 Declared Intent Manifest checker (offline).
+"""PTESG v1.7.1 Declared Intent Manifest checker (offline).
 
 A site publishes a tiny ptesg-intent.json listing the ONLY spenders, limits and maximum deadlines it will ever ask a wallet
 to sign. This module checks a pasted Permit / Permit2 typed-data payload against that manifest (concept 3 of the PTESG
@@ -17,7 +17,7 @@ import security
 from execution import BLOCK, WARN
 from security import Finding, ScanReport, _verdict_from, normalize_address
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 MAX_LIST = 64
 
 

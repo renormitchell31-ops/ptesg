@@ -1,4 +1,4 @@
-"""PTESG v1.7.0 Labs: pre-trade guards distilled from the crypto-labs modules (offline, deterministic, no network).
+"""PTESG v1.7.1 Labs: pre-trade guards distilled from the crypto-labs modules (offline, deterministic, no network).
 
 Sources of the ideas (see the crypto-labs modules): module 6 (EIP-7702 / Permit2 pre-sign guard), module 7 (pre-trade simulation
 divergence, sandwich / TOCTOU, anti-simulation gating, hard-veto deterministic gate), module 8 (L2 sequencer grace period, TWAP
@@ -14,7 +14,7 @@ import re
 from execution import BLOCK, PASS, WARN
 from security import Finding, ScanReport, _verdict_from
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 MAX_SOURCE_CHARS = 512_000
 
 

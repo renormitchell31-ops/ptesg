@@ -1,11 +1,11 @@
-"""PTESG v1.7.0 Autopsy Storyboard: turn a scan result into an ordered, narrated beat list (offline, text/JSON only).
+"""PTESG v1.7.1 Autopsy Storyboard: turn a scan result into an ordered, narrated beat list (offline, text/JSON only).
 
 Concept 2 of the PTESG promo set. This module only
 produces the storyboard (beats, on-screen text, narration, timing). It renders no audio or video and posts nothing.
 """
 from __future__ import annotations
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 MAX_BEATS = 8
 SEC_PER_BEAT = 5
 _ORDER = {"BLOCK": 0, "WARN": 1, "INFO": 2}

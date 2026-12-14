@@ -1,4 +1,4 @@
-"""PTESG v1.7.0 batch scan + local watchlist with change alerts (offline-first, local files only).
+"""PTESG v1.7.1 batch scan + local watchlist with change alerts (offline-first, local files only).
 
 Phase 2 tier features (batch scan up to 25 items, saved watchlist, change alerts) built as local tools:
   * batch: scan up to 25 pasted items with the universal scanner;
@@ -16,7 +16,7 @@ import time
 
 import universal
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 MAX_BATCH = 25
 MAX_WATCH = 200
 DEFAULT_PATH = os.path.join(os.path.expanduser("~"), ".ptesg", "watchlist.json")

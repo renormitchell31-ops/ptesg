@@ -1,8 +1,8 @@
-"""PTESG v1.7.0 public scanner: hardened local web UI + JSON API (stdlib http.server only).
+"""PTESG v1.7.1 public scanner: hardened local web UI + JSON API (stdlib http.server only).
 
 Exposes ONLY the public, read-only safety layer:
   GET  /                  single-page UI (hero "Universal Check" tab + 4 specialist tabs) (dark mode, no external scripts/CDNs)
-  GET  /api/health        {"status": "ok", "version": "1.7.0", "mode": "read-only-non-custodial"}
+  GET  /api/health        {"status": "ok", "version": "1.7.1", "mode": "read-only-non-custodial"}
   POST /api/universal-scan universal.universal_scan (auto-detects URL / token / explorer link / calldata; read-only)
   POST /api/scan-url      security.scan_url        (static; the URL is NEVER fetched)
   POST /api/scan-calldata security.scan_calldata   (static ABI decoding; never sent or simulated)
@@ -40,7 +40,7 @@ import security
 import sentinel
 import universal
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
 DEFAULT_RATE_LIMIT = 60          # requests per window per client IP
@@ -201,7 +201,7 @@ button.copy.done{border-color:var(--pass);color:var(--pass)}
 footer{max-width:980px;margin:10px auto 30px;padding:0 20px;color:var(--muted);font-size:12px;text-align:center}
 </style></head>
 <body>
-<header><h1>PTESG Scanner <span class="muted">v1.7.0</span></h1>
+<header><h1>PTESG Scanner <span class="muted">v1.7.1</span></h1>
 <p>Public pre-trade &amp; DeFi risk guard &mdash; static and read-only checks on this machine.</p></header>
 <main>
 <nav class="tabs" role="tablist">

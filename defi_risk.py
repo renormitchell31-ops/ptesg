@@ -1,4 +1,4 @@
-"""Read-only on-chain token & pool risk scanner (PTESG v1.7.0).
+"""Read-only on-chain token & pool risk scanner (PTESG v1.7.1).
 
 Stdlib only. Strictly read-only and non-custodial: the ONLY network calls are HTTPS GETs to two
 allowlisted public APIs (DexScreener and GoPlus Security), with URLs built from constants plus a
@@ -22,8 +22,8 @@ from dataclasses import asdict, dataclass, field
 from execution import BLOCK, PASS, WARN, worst
 
 INFO = "INFO"
-VERSION = "1.7.0"
-USER_AGENT = "pretrade-guard/1.7.0 (read-only research)"
+VERSION = "1.7.1"
+USER_AGENT = "pretrade-guard/1.7.1 (read-only research)"
 DEFAULT_TIMEOUT = 10.0
 MAX_RESPONSE_BYTES = 4_000_000
 DISCLAIMER = "Informational only - strictly read-only, non-custodial, zero keys, not financial advice."

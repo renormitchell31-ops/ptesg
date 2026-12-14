@@ -1,4 +1,4 @@
-"""Universal one-paste scanner + shareable Risk Card (PTESG v1.7.0). Stdlib only, strictly read-only.
+"""Universal one-paste scanner + shareable Risk Card (PTESG v1.7.1). Stdlib only, strictly read-only.
 
 Paste ONE thing (a URL, a token address, an explorer/DEX token link, or hex calldata) and get one verdict.
 Imports ONLY security.py (static URL / calldata checks) and defi_risk.py (public DexScreener + GoPlus GETs):
@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 import defi_risk
 import security
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 MAX_INPUT_CHARS = 8192
 PASS, WARN, BLOCK, INFO = "PASS", "WARN", "BLOCK", "INFO"
 DISCLAIMER = "Checked with PTESG (read-only, non-custodial \u2014 informational only)"
